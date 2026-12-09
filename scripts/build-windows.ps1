@@ -1,4 +1,4 @@
-param([switch]$Installer, [switch]$Sign)
+param([switch]$Installer, [switch]$Sign, [switch]$SkipBuild, [string]$InnoSetupPath)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 function Check-Exit { if ($LASTEXITCODE -ne 0) { throw "Comando fallido: $LASTEXITCODE" } }
@@ -9,14 +9,32 @@ function Sign-File($Path) {
     & signtool.exe verify /pa /v $Path
     Check-Exit
 }
-python -m unittest discover -s tests -v
-Check-Exit
-python -m PyInstaller --clean --noconfirm RedcomApp.spec
-Check-Exit
+if ($Installer) {
+    $candidates = @($InnoSetupPath)
+    $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($cmd) { $candidates += $cmd.Source }
+    foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, "$env:LOCALAPPDATA\Programs")) {
+        if ($root -and (Test-Path $root)) {
+            $candidates += @(Get-ChildItem $root -Directory -Filter 'Inno Setup*' -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'ISCC.exe' })
+        }
+    }
+    foreach ($key in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*')) {
+        $candidates += @(Get-ItemProperty $key -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Inno Setup*' -and $_.InstallLocation } | ForEach-Object { Join-Path $_.InstallLocation 'ISCC.exe' })
+    }
+    $iscc = $candidates | Where-Object { $_ -and (Test-Path $_ -PathType Leaf) } | Select-Object -First 1
+    if (-not $iscc) { throw 'No se encontro ISCC.exe. Indicar su ruta con -InnoSetupPath.' }
+    Write-Host "Inno Setup: $iscc"
+}
+if (-not $SkipBuild) {
+    python -m unittest discover -s tests -v
+    Check-Exit
+    python -m PyInstaller --clean --noconfirm RedcomApp.spec
+    Check-Exit
+} elseif (-not (Test-Path 'dist\RedcomApp\RedcomApp.exe' -PathType Leaf)) {
+    throw 'No existe una compilacion previa en dist\RedcomApp.'
+}
 if ($Sign) { Sign-File 'dist\RedcomApp\RedcomApp.exe' }
 if ($Installer) {
-    $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-    if (-not (Test-Path $iscc)) { throw 'Instalar Inno Setup 6 primero' }
     & $iscc 'packaging\RedcomApp.iss'
     Check-Exit
     if ($Sign) { Sign-File 'release\RedcomApp-Setup.exe' }
