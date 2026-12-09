@@ -2,17 +2,19 @@
 import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QFileDialog,
-    QToolButton, QMenu, QTabWidget, QTableWidget, QTableWidgetItem, QHeaderView, QProgressBar, QMessageBox)
+    QToolButton, QMenu, QTabWidget, QTableWidget, QTableWidgetItem, QHeaderView, QProgressBar, QMessageBox, QSpinBox)
 from PySide6.QtGui import QAction
 from app.ui.theme import etiqueta
 from app.ui.worker import Worker, estilo_progreso
-from app.services.clientes_compradores import importar_reporte, marcas_detectadas, marca_predeterminada, resumen_sucursales
+from app.services.clientes_compradores import importar_reporte, marcas_detectadas, marca_predeterminada, cuota_inicial, calcular_clientes, contar_clientes
 
 class ClientesCompradoresWidget(QWidget):
     def __init__(self):
         super().__init__()
         self.datos = None
         self.worker = None
+        self.cuotas = {}
+        self.acumulados = {}
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 28, 28, 24)
         layout.setSpacing(14)
@@ -88,6 +90,7 @@ class ClientesCompradoresWidget(QWidget):
 
     def limpiar(self):
         self.datos = None
+        self.cuotas.clear()
         self.menu.clear()
         self.tabs.clear()
         self.selector.setText("Marcas detectadas")
@@ -105,26 +108,55 @@ class ClientesCompradoresWidget(QWidget):
         marcas = [a.text() for a in self.menu.actions() if a.isChecked()]
         self.selector.setText(f"Marcas detectadas ({len(marcas)} seleccionadas)")
         self.selector.setToolTip(", ".join(marcas))
-        resumen = resumen_sucursales(self.datos, marcas)
+        try:
+            self.acumulados = calcular_clientes(self.datos, marcas) if marcas else {}
+        except ValueError as exc:
+            self.acumulados = None
+            self.estado.setText(str(exc))
         sucursales = sorted(self.datos["Sucursal"].unique())
         anterior = self.tabs.tabText(self.tabs.currentIndex())
         while self.tabs.count():
             widget = self.tabs.widget(0)
             self.tabs.removeTab(0)
             widget.deleteLater()
+        self.tablas = []
         for suc in sucursales:
-            filas = [(marca, int(resumen.get((suc, marca), 0))) for marca in marcas]
-            tabla = QTableWidget(len(filas), 2)
-            tabla.setHorizontalHeaderLabels(["Marca", "Filas del reporte"])
+            tabla = QTableWidget(len(marcas), 4)
+            tabla.setHorizontalHeaderLabels(["Marca", "Cuota (unidades)", "Compradores", "Calificados"])
             tabla.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
             tabla.setEditTriggers(QTableWidget.NoEditTriggers)
             tabla.setAlternatingRowColors(True)
-            for i, (marca, cantidad) in enumerate(filas):
+            for i, marca in enumerate(marcas):
                 tabla.setItem(i, 0, QTableWidgetItem(marca))
-                item = QTableWidgetItem(str(cantidad))
-                item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                tabla.setItem(i, 1, item)
+                cuota = QSpinBox()
+                cuota.setRange(0, 1000000)
+                cuota.setSpecialValueText("Sin configurar")
+                cuota.setValue(self.cuotas.setdefault(marca, cuota_inicial(marca)))
+                cuota.setAccessibleName("Cuota de " + marca)
+                cuota.valueChanged.connect(lambda valor, m=marca: self.cambiar_cuota(m, valor))
+                tabla.setCellWidget(i, 1, cuota)
+            self.tablas.append((suc, tabla, marcas))
             self.tabs.addTab(tabla, suc)
         if anterior in sucursales:
             self.tabs.setCurrentIndex(sucursales.index(anterior))
-        self.estado.setText(f"{len(sucursales)} sucursales · {len(marcas)} marcas seleccionadas · {int(resumen.sum())} filas filtradas. Aún no se calculan clientes calificados.")
+        self.refrescar_resultados()
+        if self.acumulados is not None:
+            self.estado.setText(f"{len(sucursales)} sucursales · {len(marcas)} marcas seleccionadas. Cuotas compartidas entre sucursales.")
+
+    def cambiar_cuota(self, marca, valor):
+        self.cuotas[marca] = valor
+        self.refrescar_resultados()
+
+    def refrescar_resultados(self):
+        for suc, tabla, marcas in self.tablas:
+            for i, marca in enumerate(marcas):
+                cuota = self.cuotas[marca]
+                spin = tabla.cellWidget(i, 1)
+                spin.blockSignals(True)
+                spin.setValue(cuota)
+                spin.blockSignals(False)
+                compradores, calificados = contar_clientes(self.acumulados, suc, marca, cuota) if self.acumulados is not None else (None, None)
+                for col, valor in ((2, compradores), (3, calificados)):
+                    item = QTableWidgetItem(str(valor) if valor is not None else "—")
+                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                    tabla.setItem(i, col, item)
