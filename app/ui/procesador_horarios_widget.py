@@ -148,6 +148,7 @@ class ProcesadorHorariosWidget(QWidget):
 
     def limpiar_lista_archivos(self):
         if not self.lista_archivos_rutas:
+            self.restablecer_progreso()
             QMessageBox.information(self, "Sin archivos", "No hay archivos para eliminar.")
             return
 
@@ -162,6 +163,7 @@ class ProcesadorHorariosWidget(QWidget):
         if respuesta == QMessageBox.Yes:
             self.lista_archivos_rutas.clear()
             self.refresh_lista_archivos()
+            self.restablecer_progreso()
             self.consola.append("🧹 Lista de archivos vaciada.")
         else:
             self.consola.append("❎ Cancelado: la lista no fue vaciada.")
@@ -184,9 +186,12 @@ class ProcesadorHorariosWidget(QWidget):
                 self.lista_archivos.addWidget(widget)
 
     def restablecer_progreso(self):
+        self.progress.reset()
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
+        self.progress.setFormat("%p%")
         self.progress.setStyleSheet(estilo_progreso())
+        self.progress.update()
 
     def refresh_lista_archivos(self):
         self.restablecer_progreso()
