@@ -64,3 +64,7 @@ RedcomApp/
 ├── RedcomApp.spec      # Configuración de PyInstaller
 └── requirements.txt    # Dependencias
 ```
+
+## Distribución Windows
+
+Ver [guía de compilación, instalador y firma](docs/DISTRIBUCION.md).
