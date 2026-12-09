@@ -1,7 +1,7 @@
 """Importación inicial del reporte de clientes compradores."""
 import unicodedata
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import pandas as pd
 
 def normalizar(valor):
@@ -95,7 +95,7 @@ def calcular_clientes(datos, marcas):
 
 def contar_clientes(acumulados, sucursal, marca, cuota):
     unidades = [v for (s,m,c),v in acumulados.items() if s == sucursal and m == marca]
-    return sum(v > 0 for v in unidades), sum(v >= cuota for v in unidades) if cuota > 0 else None
+    return sum(v > 0 for v in unidades), sum(v.quantize(Decimal('1'), rounding=ROUND_HALF_UP) >= cuota for v in unidades) if cuota > 0 else None
 
 def exportar_analisis(origen, destino, datos, cuotas):
     from pathlib import Path
@@ -137,7 +137,7 @@ def exportar_analisis(origen, destino, datos, cuotas):
                 criterio = codigo.replace("~", "~~").replace("*", "~*").replace("?", "~?").replace('"', '""')
                 ws.cell(i, 9, f'=SUMIF($N$2:$N${fin},"={criterio}",$E$2:$E${fin})')
                 ws.cell(i, 9).number_format = "0.000000"
-                ws.cell(i, 10, f'=IF($M$2>0,I{i}>=$M$2,"")')
+                ws.cell(i, 10, f'=IF($M$2>0,ROUND(I{i},0)>=$M$2,"")')
             ws["L2"] = f'=IF(M2>0,COUNTIF(J2:J{max(2,len(clientes)+1)},TRUE),"")'
             ws.column_dimensions["N"].hidden = True
             for col, ancho in enumerate([40,55,23,22,23,3,3,40,23,18,3,35,12],1):
