@@ -32,5 +32,17 @@ class ReportesTest(unittest.TestCase):
         self.assertIsNone(datos)
         self.assertIn("duplicado", mensaje)
 
+    def test_sin_vendedor_repetido(self):
+        pivot = [{"id": 3, "nombre": "Sin Vendedor"},
+                 {"id": 4, "nombre": "José Pérez"},
+                 {"id": 8, "nombre": " SIN  VENDEDOR "}]
+        fact = [{"nombre": "SIN VENDEDOR", "facturacion": {"cntFact": 99}},
+                {"nombre": "Jose Perez", "facturacion": {"cntFact": 2}}]
+        datos, _ = generar_reporte_unificado(pivot, fact)
+        self.assertEqual([v["id"] for v in datos], [3, 4, 8])
+        self.assertNotIn("facturacion", datos[0])
+        self.assertNotIn("facturacion", datos[2])
+        self.assertEqual(datos[1]["facturacion"]["cntFact"], 2)
+
 if __name__ == "__main__":
     unittest.main()

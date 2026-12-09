@@ -15,7 +15,7 @@ def generar_reporte_unificado(pivot_data, fact_data):
         fact_dict = {}
         for v in fact_data:
             clave = normalizar(v.get("nombre"))
-            if not clave:
+            if not clave or clave == "sin vendedor":
                 continue
             if clave in fact_dict:
                 raise ValueError(f"Nombre duplicado en Facturación: {v['nombre']}")
@@ -23,7 +23,9 @@ def generar_reporte_unificado(pivot_data, fact_data):
         vistos = set()
         for v in pivot_data:
             clave = normalizar(v.get("nombre"))
-            if clave and clave in vistos:
+            if not clave or clave == "sin vendedor":
+                continue
+            if clave in vistos:
                 raise ValueError(f"Nombre duplicado en PivotGrid: {v['nombre']}")
             vistos.add(clave)
 
