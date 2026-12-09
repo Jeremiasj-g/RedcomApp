@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+
+# Entornos virtuales
+.venv/
+venv/
+.env/
+
+# PyInstaller
+build/
+dist/
+
+# Archivos generados por la aplicación
+Horarios-*.xlsx
+
+# IDE y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
