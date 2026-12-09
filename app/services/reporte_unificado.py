@@ -12,9 +12,20 @@ def normalizar(texto):
 def generar_reporte_unificado(pivot_data, fact_data):
     try:
         # Crear diccionario normalizado para buscar más fácilmente
-        fact_dict = {
-            normalizar(v["nombre"]): v for v in fact_data if "nombre" in v
-        }
+        fact_dict = {}
+        for v in fact_data:
+            clave = normalizar(v.get("nombre"))
+            if not clave:
+                continue
+            if clave in fact_dict:
+                raise ValueError(f"Nombre duplicado en Facturación: {v['nombre']}")
+            fact_dict[clave] = v
+        vistos = set()
+        for v in pivot_data:
+            clave = normalizar(v.get("nombre"))
+            if clave and clave in vistos:
+                raise ValueError(f"Nombre duplicado en PivotGrid: {v['nombre']}")
+            vistos.add(clave)
 
         reportes_unificados = []
 

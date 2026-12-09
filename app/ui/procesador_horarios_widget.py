@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 from app.services.horarios import procesar_archivo_visitas
 from app.utils.assets import ruta_recurso
+from app.ui.worker import Worker, estilo_progreso
 
 ruta_portada = ruta_recurso("portadaRedcomFull.jpg")
 ruta_excel_icon = ruta_recurso("excel_icon.png")
@@ -48,6 +49,7 @@ class ProcesadorHorariosWidget(QWidget):
         super().__init__()
         self.lista_archivos_rutas = []
         self.init_ui()
+        self.restablecer_progreso()
 
     def init_ui(self):
         layout = QVBoxLayout(self)
@@ -167,6 +169,8 @@ class ProcesadorHorariosWidget(QWidget):
 
     def seleccionar_archivos(self):
         archivos, _ = QFileDialog.getOpenFileNames(self, "Seleccioná archivos Excel", "", "Excel Files (*.xlsx)")
+        if archivos:
+            self.restablecer_progreso()
         for archivo in archivos:
             if archivo not in self.lista_archivos_rutas:
                 self.lista_archivos_rutas.append(archivo)
@@ -179,7 +183,13 @@ class ProcesadorHorariosWidget(QWidget):
                 widget = ArchivoWidget(archivo, eliminar)
                 self.lista_archivos.addWidget(widget)
 
+    def restablecer_progreso(self):
+        self.progress.setRange(0, 100)
+        self.progress.setValue(0)
+        self.progress.setStyleSheet(estilo_progreso())
+
     def refresh_lista_archivos(self):
+        self.restablecer_progreso()
         for i in reversed(range(self.lista_archivos.count())):
             widget = self.lista_archivos.itemAt(i).widget()
             if widget:
@@ -200,51 +210,44 @@ class ProcesadorHorariosWidget(QWidget):
         if not carpeta:
             return
 
-        total = len(self.lista_archivos_rutas)
-        self.progress.setMaximum(total)
+        archivos = tuple(self.lista_archivos_rutas)
+        self.progress.setRange(0, len(archivos))
         self.progress.setValue(0)
+        self.progress.setStyleSheet(estilo_progreso())
+        self.consola.append("Iniciando procesamiento...")
+        self.setEnabled(False)
 
-        # Estilo inicial gris con bloques
-        self.progress.setStyleSheet("""
-            QProgressBar {
-                border: 1px solid #bbb;
-                border-radius: 5px;
-                background-color: #e0e0e0;
-                text-align: center;
-            }
-            QProgressBar::chunk {
-                background-color: #a0a0a0;
-                width: 10px;
-                margin: 1px;
-            }
-        """)
+        def tarea(avance):
+            errores = 0
+            for i, archivo in enumerate(archivos, 1):
+                try:
+                    salida = procesar_archivo_visitas(archivo)
+                    destino = os.path.join(carpeta, os.path.basename(salida))
+                    os.replace(salida, destino)
+                    mensaje = f"✅ Procesado: {os.path.basename(salida)}"
+                except Exception as exc:
+                    errores += 1
+                    mensaje = f"❌ Error en {os.path.basename(archivo)}: {exc}"
+                avance(i, mensaje)
+            return errores
 
-        self.consola.append("Iniciando procesamiento...\n")
+        self.worker = Worker(tarea, self)
+        self.worker.avance.connect(self.actualizar_avance)
+        self.worker.finished.connect(self.finalizar_proceso)
+        self.worker.start()
 
-        for i, archivo in enumerate(self.lista_archivos_rutas):
-            try:
-                salida = procesar_archivo_visitas(archivo)
-                destino = os.path.join(carpeta, os.path.basename(salida))
-                os.replace(salida, destino)
-                self.consola.append(f"✅ Procesado: {os.path.basename(salida)}")
-            except Exception as e:
-                self.consola.append(f"❌ Error en {os.path.basename(archivo)}: {e}")
-            self.progress.setValue(i + 1)
+    def actualizar_avance(self, valor, mensaje):
+        self.progress.setValue(valor)
+        self.consola.append(mensaje)
 
-            # Si llega al 100%, cambiar color a verde
-            if i + 1 == total:
-                self.progress.setStyleSheet("""
-                    QProgressBar {
-                        border: 1px solid #bbb;
-                        border-radius: 5px;
-                        background-color: #e0e0e0;
-                        text-align: center;
-                    }
-                    QProgressBar::chunk {
-                        background-color: #4caf50;
-                        width: 10px;
-                        margin: 1px;
-                    }
-                """)
-
-        self.consola.append("\n✅ Proceso finalizado.")
+    def finalizar_proceso(self):
+        error = self.worker.error
+        errores = self.worker.resultado
+        self.worker.deleteLater()
+        self.setEnabled(True)
+        if error or errores:
+            self.progress.setStyleSheet(estilo_progreso("#d97706"))
+            self.consola.append(f"⚠ Proceso con errores: {error or errores}")
+        else:
+            self.progress.setStyleSheet(estilo_progreso("#4caf50"))
+            self.consola.append("✅ Proceso finalizado.")

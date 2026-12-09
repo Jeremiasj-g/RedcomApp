@@ -103,6 +103,14 @@ class MainWindow(QMainWindow):
 
         self.mostrar_horarios()
 
+    def closeEvent(self, event):
+        for widget in (self.horarios_widget, self.facturacion_widget):
+            worker = getattr(widget, "worker", None)
+            if worker is not None and not widget.isEnabled():
+                event.ignore()
+                return
+        super().closeEvent(event)
+
     def resetear_estilos_sidebar(self):
         for btn in self.sidebar_buttons:
             btn.setStyleSheet(self.estilo_base)

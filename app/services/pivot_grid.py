@@ -1,71 +1,50 @@
-import pandas as pd
-import re
+"""Lectura de PivotGrid con detección automática de encabezados."""
 import os
+import re
+import unicodedata
+import math
+import pandas as pd
+
+def normalizar(valor):
+    texto = unicodedata.normalize("NFKD", str(valor))
+    return " ".join("".join(c for c in texto if not unicodedata.combining(c)).casefold().split())
 
 def formatear_valor(valor):
     try:
         num = float(valor)
-        return "{:,.2f}".format(num)
-    except:
+        return f"{num:,.2f}" if math.isfinite(num) else "0.00"
+    except (ValueError, TypeError):
         return "0.00"
 
 def procesar_archivo(file_path):
-    if not os.path.exists(file_path):
+    if not os.path.isfile(file_path):
         raise FileNotFoundError("El archivo no existe.")
-
-    xls = pd.ExcelFile(file_path)
-    df = xls.parse(xls.sheet_names[0])
-
-    # Fila 5 contiene los encabezados reales (índice 4)
-    df.columns = df.iloc[4]
-    df = df[5:]
-
-    # Renombrar columnas relevantes (según el contenido real del archivo)
-    mapeo_columnas = {
-        "Sector de Ventas": "nombre",
-        "Visitados": "visitados",
-        "Venta a Distancia": "ventaDistancia",
-        "Venta en el PDV": "ventaEnPDV",
-        "Visitas Planeadas": "visitasPlaneadas"
-    }
-
-    columnas_faltantes = [col for col in mapeo_columnas if col not in df.columns]
-    if columnas_faltantes:
-        raise ValueError(f"Faltan columnas requeridas en el archivo: {columnas_faltantes}")
-
-    df = df.rename(columns=mapeo_columnas)
-    df = df[list(mapeo_columnas.values())]
-    df = df.dropna(subset=['nombre'])
-
+    df = pd.read_excel(file_path, sheet_name=0, header=None)
+    mapeo = {"sector de ventas": "nombre", "visitados": "visitados",
+             "venta a distancia": "ventaDistancia", "venta en el pdv": "ventaEnPDV",
+             "visitas planeadas": "visitasPlaneadas"}
+    for indice, fila in df.iterrows():
+        valores = [normalizar(v) for v in fila]
+        if all(k in valores for k in mapeo):
+            if any(valores.count(k) != 1 for k in mapeo):
+                raise ValueError("PivotGrid contiene encabezados requeridos duplicados.")
+            datos = df.iloc[indice + 1:, [valores.index(k) for k in mapeo]].copy()
+            datos.columns = list(mapeo.values())
+            break
+    else:
+        raise ValueError("No se encontraron los encabezados requeridos: " + ", ".join(mapeo))
     vendedores = []
-
-    for _, row in df.iterrows():
-        nombre_completo = str(row['nombre'])
-        match = re.match(r'(\d{3}-\d+)\s*-\s*(.+)', nombre_completo)
+    for _, row in datos.iterrows():
+        match = re.match(r'(\d{3}-\d+)\s*-\s*(.+)', str(row["nombre"]).strip())
         if not match:
             continue
-
-        id_str, nombre = match.groups()
-        id_vendedor = int(id_str[-3:])
-        if id_vendedor in [5, 10]:
-            id_vendedor = int(str(id_vendedor)[-2:])  # Remueve el cero inicial
-
-        vendedor = {
-            "id": id_vendedor,
-            "nombre": nombre.strip(),
-            "kpis": {
-                "visitados": formatear_valor(row.get('visitados')),
-                "ventaDistancia": formatear_valor(row.get('ventaDistancia')),
-                "ventaEnPDV": formatear_valor(row.get('ventaEnPDV')),
-                "visitasPlaneadas": formatear_valor(row.get('visitasPlaneadas')),
-            }
-        }
-
-        vendedores.append(vendedor)
-
+        codigo, nombre = match.groups()
+        vendedores.append({"id": int(codigo[-3:]), "nombre": nombre.strip(),
+            "kpis": {k: formatear_valor(row[k]) for k in list(mapeo.values())[1:]}})
+    if not vendedores:
+        raise ValueError("No se encontraron vendedores válidos en PivotGrid.")
     return vendedores
 
-# Solo si se ejecuta como script
 if __name__ == "__main__":
     import sys
     import json

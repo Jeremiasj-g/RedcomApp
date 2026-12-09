@@ -14,6 +14,7 @@ from app.services.facturacion import procesar_archivo as procesar_facturacion
 from app.services.pivot_grid import procesar_archivo as procesar_pivot_grid
 from app.services.reporte_unificado import generar_reporte_unificado
 from app.utils.assets import ruta_recurso
+from app.ui.worker import Worker, estilo_progreso
 
 ruta_excel_icon = ruta_recurso("excel_icon.png")
 ruta_trash_icon = ruta_recurso("trash_icon.png")
@@ -163,103 +164,80 @@ class FacturacionWidget(QWidget):
                 self.agregar_archivo_preview(tipo, ruta)
 
     def abrir_pivotgrid(self):
-        archivo, _ = QFileDialog.getOpenFileName(self, "Seleccionar archivo PivotGrid", "", "Excel Files (*.xlsx)")
-        if not archivo:
-            self.terminal.append("⏹ Selección de PivotGrid cancelada.")
-            return
-        try:
-            self.terminal.append(f"📂 Procesando PivotGrid: {archivo}")
-            datos = procesar_pivot_grid(archivo)
-            if datos:
-                self.archivos["pivot"] = archivo
-                self.datos["pivot"] = datos
-                self.terminal.append("✅ PivotGrid procesado correctamente.")
-                self.refresh_lista_archivos()
-            else:
-                raise ValueError("El archivo no generó datos válidos.")
-        except Exception as e:
-            self.terminal.append(f"❌ Error al procesar PivotGrid:\n{str(e)}")
-            QMessageBox.critical(self, "Error", "Ocurrió un error al procesar PivotGrid.")
+        self.cargar("pivot", "PivotGrid", procesar_pivot_grid)
 
     def abrir_facturacion(self):
-        archivo, _ = QFileDialog.getOpenFileName(self, "Seleccionar archivo Facturación", "", "Excel Files (*.xlsx)")
+        self.cargar("facturacion", "Facturación", procesar_facturacion)
+
+    def cargar(self, tipo, nombre, procesador):
+        archivo, _ = QFileDialog.getOpenFileName(self, f"Seleccionar archivo {nombre}", "", "Excel Files (*.xlsx)")
         if not archivo:
-            self.terminal.append("⏹ Selección de Facturación cancelada.")
             return
-        try:
-            self.terminal.append(f"📂 Procesando Facturación: {archivo}")
-            datos = procesar_facturacion(archivo)
-            if datos:
-                self.archivos["facturacion"] = archivo
-                self.datos["facturacion"] = datos
-                self.terminal.append("✅ Facturación procesada correctamente.")
-                self.refresh_lista_archivos()
-            else:
-                raise ValueError("El archivo no generó datos válidos.")
-        except Exception as e:
-            self.terminal.append(f"❌ Error al procesar Facturación:\n{str(e)}")
-            QMessageBox.critical(self, "Error", "Ocurrió un error al procesar Facturación.")
+        self.terminal.append(f"📂 Procesando {nombre}: {archivo}")
+        self.operacion = (tipo, archivo)
+        self.iniciar_worker(lambda avance: procesador(archivo), 0)
+
+    def iniciar_worker(self, tarea, total):
+        self.progress.setRange(0, total)
+        self.progress.setValue(0)
+        self.progress.setStyleSheet(estilo_progreso())
+        self.setEnabled(False)
+        self.worker = Worker(tarea, self)
+        self.worker.avance.connect(self.actualizar_avance)
+        self.worker.finished.connect(self.finalizar_worker)
+        self.worker.start()
+
+    def actualizar_avance(self, valor, mensaje):
+        self.progress.setValue(valor)
+        self.terminal.append(mensaje)
+
+    def finalizar_worker(self):
+        error = self.worker.error
+        resultado = self.worker.resultado
+        self.worker.deleteLater()
+        self.setEnabled(True)
+        self.progress.setRange(0, 100)
+        if error or not resultado:
+            self.progress.setValue(0)
+            self.progress.setStyleSheet(estilo_progreso("#d97706"))
+            mensaje = error or "El archivo no generó datos válidos."
+            self.terminal.append(f"❌ {mensaje}")
+            QMessageBox.critical(self, "Error", mensaje)
+            return
+        self.progress.setValue(100)
+        self.progress.setStyleSheet(estilo_progreso("#4caf50"))
+        if self.operacion is not None:
+            tipo, archivo = self.operacion
+            self.archivos[tipo] = archivo
+            self.datos[tipo] = resultado
+            self.refresh_lista_archivos()
+            self.terminal.append("✅ Archivo procesado correctamente.")
+        else:
+            self.terminal.append(f"✅ Reporte guardado en: {resultado}")
+            QMessageBox.information(self, "Éxito", "Reporte Excel generado correctamente.")
 
     def procesar(self):
         if not self.datos.get("pivot") or not self.datos.get("facturacion"):
-            self.terminal.append("❌ Primero debes cargar y procesar ambos archivos.")
-            QMessageBox.critical(self, "Faltan archivos", "Debes cargar PivotGrid y Facturación antes de procesar.")
+            QMessageBox.warning(self, "Faltan archivos", "Debes cargar ambos reportes.")
             return
-
         output_path, _ = QFileDialog.getSaveFileName(self, "Guardar reporte unificado como...", "", "Excel Files (*.xlsx)")
         if not output_path:
-            self.terminal.append("⏹ Operación cancelada por el usuario.")
             return
+        if not output_path.lower().endswith(".xlsx"):
+            output_path += ".xlsx"
+        pivot, fact = self.datos["pivot"], self.datos["facturacion"]
+        self.operacion = None
 
-        self.terminal.append("🔄 Generando reporte unificado...")
+        def tarea(avance):
+            avance(0, "🔄 Generando reporte unificado...")
+            datos, mensaje = generar_reporte_unificado(pivot, fact)
+            if not datos:
+                raise ValueError(mensaje)
+            avance(1, "📤 Exportando a archivo Excel...")
+            exito, mensaje = exportar_a_excel(datos, output_path)
+            if not exito:
+                raise ValueError(mensaje)
+            avance(2, "Exportación completada.")
+            return mensaje
 
-        datos_unificados, mensaje = generar_reporte_unificado(self.datos["pivot"], self.datos["facturacion"])
-
-        if not datos_unificados:
-            self.terminal.append(f"❌ Error al unificar datos:\n{mensaje}")
-            QMessageBox.critical(self, "Error", "Hubo un problema al unificar los datos.")
-            return
-
-        self.terminal.append("📤 Exportando a archivo Excel...")
-
-        # Estilo inicial de la barra (bloques grises)
-        self.progress.setMaximum(1)
-        self.progress.setValue(0)
-        self.progress.setStyleSheet("""
-            QProgressBar {
-                border: 1px solid #bbb;
-                border-radius: 5px;
-                background-color: #e0e0e0;
-                text-align: center;
-            }
-            QProgressBar::chunk {
-                background-color: #a0a0a0;
-                width: 10px;
-                margin: 1px;
-            }
-        """)
-
-        exito, mensaje_excel = exportar_a_excel(datos_unificados, output_path)
-        self.progress.setValue(1)
-
-        # Estilo final (verde) al completar
-        self.progress.setStyleSheet("""
-            QProgressBar {
-                border: 1px solid #bbb;
-                border-radius: 5px;
-                background-color: #e0e0e0;
-                text-align: center;
-            }
-            QProgressBar::chunk {
-                background-color: #4caf50;
-                width: 10px;
-                margin: 1px;
-            }
-        """)
-
-        if exito:
-            self.terminal.append(f"✅ Reporte guardado en:\n{mensaje_excel}")
-            QMessageBox.information(self, "Éxito", "Reporte Excel generado correctamente.")
-        else:
-            self.terminal.append(f"❌ Error al exportar a Excel:\n{mensaje_excel}")
-            QMessageBox.critical(self, "Error", "No se pudo guardar el archivo Excel.")
+        self.iniciar_worker(tarea, 2)
