@@ -45,9 +45,11 @@ def calcular_clientes(datos, marcas):
         if len(indices) != 1:
             raise ValueError("Columna faltante o ambigua: " + ", ".join(sorted(opciones)))
         return indices[0]
-    cliente = columna({"cliente", "cod cliente", "cod. cliente", "codigo cliente", "codigo de cliente", "id cliente"})
+    cliente = columna({"cod cliente", "cod. cliente", "codigo cliente", "codigo de cliente", "id cliente"}) if any(n in {"cod cliente", "cod. cliente", "codigo cliente", "codigo de cliente", "id cliente"} for n in encabezados) else columna({"cliente"})
     cargo = columna({"con cargo", "cantidad con cargo", "cant. con cargo", "cant con cargo", "cantidades con cargo"})
     candidatos = [i+1 for i, n in enumerate(encabezados[:-1]) if n in {"articulo", "producto"} and encabezados[i+1] == "descripcion"]
+    if not candidatos:
+        candidatos = [i+2 for i,n in enumerate(encabezados[:-2]) if n in {"articulos", "articulo", "productos", "producto"} and encabezados[i+1] in {"codigo", "cod.", "cod"} and encabezados[i+2] == "descripcion"]
     if not candidatos:
         candidatos = [i for i,n in enumerate(encabezados) if n in {"descripcion articulo", "descripcion del articulo", "descripcion producto"}]
     if len(candidatos) != 1:
