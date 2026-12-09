@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, Q
 from PySide6.QtGui import QAction
 from app.ui.theme import etiqueta
 from app.ui.worker import Worker, estilo_progreso
-from app.services.clientes_compradores import importar_reporte, marcas_detectadas, marca_predeterminada, cuota_inicial, calcular_clientes, contar_clientes
+from app.services.clientes_compradores import importar_reporte, marcas_detectadas, marca_predeterminada, cuota_inicial, calcular_clientes, contar_clientes, exportar_analisis
 
 class ClientesCompradoresWidget(QWidget):
     def __init__(self):
@@ -51,6 +51,11 @@ class ClientesCompradoresWidget(QWidget):
         layout.addWidget(self.estado)
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs, 1)
+        self.exportar = QPushButton('Exportar archivo Excel')
+        self.exportar.setProperty('role', 'success')
+        self.exportar.setEnabled(False)
+        self.exportar.clicked.connect(self.exportar_excel)
+        layout.addWidget(self.exportar)
 
     def importar(self):
         ruta, _ = QFileDialog.getOpenFileName(self, "Importar reporte", "", "Excel (*.xlsx *.xlsm)")
@@ -91,6 +96,7 @@ class ClientesCompradoresWidget(QWidget):
     def limpiar(self):
         self.datos = None
         self.cuotas.clear()
+        self.exportar.setEnabled(False)
         self.menu.clear()
         self.tabs.clear()
         self.selector.setText("Marcas detectadas")
@@ -147,6 +153,7 @@ class ClientesCompradoresWidget(QWidget):
         if anterior in sucursales:
             self.tabs.setCurrentIndex(sucursales.index(anterior))
         self.refrescar_resultados()
+        self.exportar.setEnabled(bool(marcas) and self.acumulados is not None)
         if self.acumulados is not None:
             self.estado.setText(f"{len(sucursales)} sucursales · {len(marcas)} marcas seleccionadas. Cuotas compartidas entre sucursales.")
 
@@ -173,3 +180,24 @@ class ClientesCompradoresWidget(QWidget):
                     item = QTableWidgetItem(str(valor) if valor is not None else "—")
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                     tabla.setItem(i, col, item)
+
+    def exportar_excel(self):
+        extension = os.path.splitext(self.ruta)[1]
+        destino, _ = QFileDialog.getSaveFileName(self, "Exportar análisis", os.path.splitext(self.ruta)[0] + "_CCC" + extension, f"Excel (*{extension})")
+        if not destino:
+            return
+        cuotas = {a.text(): self.cuotas[a.text()] for a in self.menu.actions() if a.isChecked()}
+        self.setEnabled(False)
+        self.worker = Worker(lambda avance: exportar_analisis(self.ruta, destino, self.datos, cuotas), self)
+        self.worker.finished.connect(self.finalizar_exportacion)
+        self.worker.start()
+
+    def finalizar_exportacion(self):
+        error = self.worker.error
+        self.worker.deleteLater()
+        self.worker = None
+        self.setEnabled(True)
+        if error:
+            QMessageBox.critical(self, "Error de exportación", error)
+        else:
+            QMessageBox.information(self, "Exportación", "Archivo Excel generado correctamente.")
