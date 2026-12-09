@@ -1,107 +1,62 @@
-"""Ventana principal y navegación de RedcomApp."""
-
+"""Ventana principal y navegación."""
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QCursor, QIcon
-from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QMainWindow, QPushButton, QSizePolicy, QStackedWidget,
-    QVBoxLayout, QWidget,
-)
-
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QMainWindow, QPushButton, QStackedWidget, QWidget, QButtonGroup
 from app.ui.facturacion_widget import FacturacionWidget
 from app.ui.procesador_horarios_widget import ProcesadorHorariosWidget
+from app.ui.theme import etiqueta
 from app.utils.assets import ruta_recurso
-
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("RedcomApp")
-        self.setMinimumSize(1000, 600)
         self.setWindowIcon(QIcon(ruta_recurso("LogoRedcom.ico")))
-
-        central_widget = QWidget()
-        main_layout = QHBoxLayout(central_widget)
-
-        sidebar = QVBoxLayout()
-        sidebar.setSpacing(10)
-        sidebar.setAlignment(Qt.AlignTop)
-
-        self.btn_horarios = QPushButton("  Procesador de Horarios")
-        self.btn_horarios.setIcon(QIcon(ruta_recurso("horarios.png")))
-
-        self.btn_facturacion = QPushButton("  Facturación y Cubo")
-        self.btn_facturacion.setIcon(QIcon(ruta_recurso("facturacion.png")))
-
-        self.btn_coberturas = QPushButton("  Cargar Coberturas")
-        self.btn_coberturas.setIcon(QIcon(ruta_recurso("coberturas.png")))
-
-        self.btn_otro = QPushButton("  Otro módulo")
-
-        self.sidebar_buttons = [
-            self.btn_horarios,
-            self.btn_facturacion,
-            self.btn_coberturas,
-            self.btn_otro
-        ]
-
-        self.estilo_base = """
-            QPushButton {
-                background-color: #eeeeee;
-                border: none;
-                padding: 12px;
-                font-size: 14px;
-                text-align: left;
-                border-radius: 6px;
-            }
-            QPushButton:hover {
-                background-color: #dddddd;
-            }
-        """
-        self.estilo_activo = """
-            QPushButton {
-                background-color: #cccccc;
-                border: none;
-                padding: 12px;
-                font-size: 14px;
-                text-align: left;
-                border-radius: 6px;
-                font-weight: bold;
-            }
-        """
-
-        for btn in self.sidebar_buttons:
-            btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            btn.setStyleSheet(self.estilo_base)
-            btn.setCursor(QCursor(Qt.PointingHandCursor))
-            sidebar.addWidget(btn)
-
-        self.btn_horarios.clicked.connect(self.mostrar_horarios)
-        self.btn_facturacion.clicked.connect(self.mostrar_facturacion)
-        self.btn_coberturas.clicked.connect(self.mostrar_coberturas)
-        self.btn_otro.clicked.connect(self.mostrar_otro)
-
+        self.setMinimumSize(860, 580)
+        self.resize(1120, 760)
+        central = QWidget()
+        layout = QHBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setAttribute(Qt.WA_StyledBackground, True)
+        sidebar.setFixedWidth(230)
+        nav = QVBoxLayout(sidebar)
+        nav.setContentsMargins(16, 28, 16, 20)
+        nav.setSpacing(8)
+        nav.addWidget(etiqueta("RedcomApp", "brand"))
+        nav.addSpacing(24)
+        nav.addWidget(etiqueta("HERRAMIENTAS", "muted"))
         self.stack = QStackedWidget()
         self.horarios_widget = ProcesadorHorariosWidget()
         self.facturacion_widget = FacturacionWidget()
-        self.coberturas_widget = QLabel("Módulo de carga de coberturas (pendiente)")
-        self.coberturas_widget.setAlignment(Qt.AlignCenter)
-        self.otro_widget = QLabel("Otro módulo (pendiente)")
-        self.otro_widget.setAlignment(Qt.AlignCenter)
-
-        self.stack.addWidget(self.horarios_widget)
-        self.stack.addWidget(self.facturacion_widget)
-        self.stack.addWidget(self.coberturas_widget)
-        self.stack.addWidget(self.otro_widget)
-
-        sidebar_container = QWidget()
-        sidebar_container.setLayout(sidebar)
-        sidebar_container.setFixedWidth(240)
-
-        main_layout.addWidget(sidebar_container)
-        main_layout.addWidget(self.stack)
-        self.setCentralWidget(central_widget)
-
-        self.mostrar_horarios()
+        self.group = QButtonGroup(self)
+        for i, (nombre, widget) in enumerate((
+            ("Procesador de horarios", self.horarios_widget),
+            ("Facturación y cubo", self.facturacion_widget),
+        )):
+            boton = QPushButton(nombre)
+            boton.setProperty("role", "nav")
+            boton.setCheckable(True)
+            boton.setCursor(Qt.PointingHandCursor)
+            self.group.addButton(boton, i)
+            nav.addWidget(boton)
+            self.stack.addWidget(widget)
+        nav.addSpacing(16)
+        nav.addWidget(etiqueta("PRÓXIMAMENTE", "muted"))
+        for nombre in ("Cargar coberturas", "Otro módulo"):
+            boton = QPushButton(nombre)
+            boton.setProperty("role", "nav")
+            boton.setEnabled(False)
+            nav.addWidget(boton)
+        nav.addStretch()
+        nav.addWidget(etiqueta("Redcom · Herramientas comerciales", "muted"))
+        self.group.idClicked.connect(self.stack.setCurrentIndex)
+        self.group.button(0).setChecked(True)
+        layout.addWidget(sidebar)
+        layout.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
 
     def closeEvent(self, event):
         for widget in (self.horarios_widget, self.facturacion_widget):
@@ -111,26 +66,3 @@ class MainWindow(QMainWindow):
                 return
         super().closeEvent(event)
 
-    def resetear_estilos_sidebar(self):
-        for btn in self.sidebar_buttons:
-            btn.setStyleSheet(self.estilo_base)
-
-    def mostrar_horarios(self):
-        self.stack.setCurrentWidget(self.horarios_widget)
-        self.resetear_estilos_sidebar()
-        self.btn_horarios.setStyleSheet(self.estilo_activo)
-
-    def mostrar_facturacion(self):
-        self.stack.setCurrentWidget(self.facturacion_widget)
-        self.resetear_estilos_sidebar()
-        self.btn_facturacion.setStyleSheet(self.estilo_activo)
-
-    def mostrar_coberturas(self):
-        self.stack.setCurrentWidget(self.coberturas_widget)
-        self.resetear_estilos_sidebar()
-        self.btn_coberturas.setStyleSheet(self.estilo_activo)
-
-    def mostrar_otro(self):
-        self.stack.setCurrentWidget(self.otro_widget)
-        self.resetear_estilos_sidebar()
-        self.btn_otro.setStyleSheet(self.estilo_activo)

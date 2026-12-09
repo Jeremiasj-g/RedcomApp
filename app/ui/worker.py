@@ -2,10 +2,12 @@
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 def estilo_progreso(color="#a0a0a0"):
+    color = {"#a0a0a0": "#B9C4D2", "#4caf50": "#9BD8B4", "#d97706": "#F3C58B"}.get(color, color)
     return f"""
-        QProgressBar {{ border: 1px solid #bbb; border-radius: 5px;
-            background-color: #e0e0e0; text-align: center; }}
-        QProgressBar::chunk {{ background-color: {color}; width: 10px; margin: 1px; }}
+        QProgressBar {{ border: 1px solid #AAB3C0; border-radius: 7px;
+            background: #E5E8ED; color: #202631; text-align: center;
+            min-height: 24px; font-weight: 600; }}
+        QProgressBar::chunk {{ background: {color}; border-radius: 5px; }}
     """
 
 class Worker(QThread):

@@ -18,30 +18,8 @@ ruta_excel_icon = ruta_recurso("excel_icon.png")
 ruta_trash_icon = ruta_recurso("trash_icon.png")
 
 
-class ArchivoWidget(QWidget):
-    def __init__(self, ruta_archivo, eliminar_callback):
-        super().__init__()
-        layout = QHBoxLayout()
-        layout.setContentsMargins(5, 2, 5, 2)
-        layout.setSpacing(10)
-
-        icon_label = QLabel()
-        icon_label.setPixmap(QPixmap(ruta_excel_icon).scaled(20, 20, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        layout.addWidget(icon_label)
-
-        nombre_label = QLabel(os.path.basename(ruta_archivo))
-        nombre_label.setStyleSheet("font-size: 14px;")
-        layout.addWidget(nombre_label, 1)
-
-        btn_eliminar = QPushButton()
-        btn_eliminar.setIcon(QIcon(ruta_trash_icon))
-        btn_eliminar.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_eliminar.setFixedSize(30, 30)
-        btn_eliminar.setStyleSheet("QPushButton { border: none; } QPushButton:hover { background-color: #f0f0f0; border-radius: 6px; }")
-        btn_eliminar.clicked.connect(eliminar_callback)
-        layout.addWidget(btn_eliminar)
-
-        self.setLayout(layout)
+from app.ui.file_row import ArchivoWidget
+from app.ui.theme import etiqueta
 
 
 class ProcesadorHorariosWidget(QWidget):
@@ -53,98 +31,45 @@ class ProcesadorHorariosWidget(QWidget):
 
     def init_ui(self):
         layout = QVBoxLayout(self)
-
-        if os.path.exists(ruta_portada):
-            portada = QLabel()
-            portada.setPixmap(QPixmap(ruta_portada).scaledToWidth(780, Qt.SmoothTransformation))
-            portada.setAlignment(Qt.AlignCenter)
-            layout.addWidget(portada)
-
+        layout.setContentsMargins(28, 28, 28, 24)
+        layout.setSpacing(14)
+        layout.addWidget(etiqueta("Procesador de horarios", "heading"))
+        layout.addWidget(etiqueta("Archivos de visitas", "section"))
+        self.estado_archivos = etiqueta("Ningún archivo seleccionado · Excel (.xlsx)", "muted")
+        layout.addWidget(self.estado_archivos)
         self.lista_archivos = QVBoxLayout()
+        self.lista_archivos.setContentsMargins(10, 10, 10, 10)
+        self.lista_archivos.setAlignment(Qt.AlignTop)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setMinimumHeight(160)
+        scroll.setMinimumHeight(130)
         contenedor = QWidget()
         contenedor.setLayout(self.lista_archivos)
         scroll.setWidget(contenedor)
-        layout.addWidget(scroll)
-
+        layout.addWidget(scroll, 2)
         botones = QHBoxLayout()
-
         self.btn_agregar = QPushButton("Agregar archivos")
-        self.btn_agregar.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_agregar.setStyleSheet("""
-            QPushButton {
-                background-color: #3a3a3a;
-                color: white;
-                border-radius: 4px;
-                padding: 12px 20px;
-            }
-            QPushButton:hover {
-                background-color: #4a4a4a;
-            }
-        """)
         self.btn_agregar.clicked.connect(self.seleccionar_archivos)
-        botones.addWidget(self.btn_agregar)
-
-        self.btn_procesar = QPushButton("Procesar")
-        self.btn_procesar.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_procesar.setStyleSheet("""
-            QPushButton {
-                background-color: #58a76f;
-                color: white;
-                border-radius: 4px;
-                padding: 12px 20px;
-            }
-            QPushButton:hover {
-                background-color: #3a5a40;
-            }
-        """)
+        self.btn_procesar = QPushButton("Procesar horarios")
+        self.btn_procesar.setProperty("role", "primary")
         self.btn_procesar.clicked.connect(self.procesar_archivos)
-        botones.addWidget(self.btn_procesar)
-
-        # NUEVO BOTÓN 🗑️ PARA LIMPIAR LISTA
-        self.btn_limpiar_lista = QPushButton()
-        self.btn_limpiar_lista.setIcon(QIcon(ruta_trash_icon))
-        self.btn_limpiar_lista.setCursor(QCursor(Qt.PointingHandCursor))
-        self.btn_limpiar_lista.setFixedSize(34, 34)
-        self.btn_limpiar_lista.setStyleSheet("""
-            QPushButton {
-                background-color: #f5f5f5;
-                border: 1px solid #ccc;
-                border-radius: 6px;
-            }
-            QPushButton:hover {
-                background-color: #e0e0e0;
-            }
-        """)
+        self.btn_limpiar_lista = QPushButton("Vaciar lista")
+        self.btn_limpiar_lista.setProperty("role", "danger")
         self.btn_limpiar_lista.clicked.connect(self.limpiar_lista_archivos)
-        botones.addWidget(self.btn_limpiar_lista)
-
+        for boton in (self.btn_agregar, self.btn_limpiar_lista, self.btn_procesar):
+            boton.setCursor(Qt.PointingHandCursor)
+            botones.addWidget(boton)
         layout.addLayout(botones)
-
+        layout.addWidget(etiqueta("Progreso", "section"))
         self.progress = QProgressBar()
-        self.progress.setTextVisible(True)
-        self.progress.setAlignment(Qt.AlignCenter)
-        self.progress.setStyleSheet("""
-            QProgressBar {
-                border: 1px solid #bbb;
-                border-radius: 5px;
-                background-color: #e0e0e0;
-                text-align: center;
-            }
-            QProgressBar::chunk {
-                background-color: #a0a0a0;
-                width: 10px;
-                margin: 1px;
-            }
-        """)
+        self.progress.setAccessibleName("Progreso de procesamiento de horarios")
         layout.addWidget(self.progress)
-
+        layout.addWidget(etiqueta("Actividad", "section"))
         self.consola = QTextEdit()
         self.consola.setReadOnly(True)
-        self.consola.setStyleSheet("background-color: #1e1e1e; color: #dcdcdc;")
-        layout.addWidget(self.consola)
+        self.consola.setAccessibleName("Registro de actividad de horarios")
+        self.consola.setPlaceholderText("Los resultados del procesamiento aparecerán aquí.")
+        layout.addWidget(self.consola, 3)
 
     def limpiar_lista_archivos(self):
         if not self.lista_archivos_rutas:
@@ -171,19 +96,10 @@ class ProcesadorHorariosWidget(QWidget):
 
     def seleccionar_archivos(self):
         archivos, _ = QFileDialog.getOpenFileNames(self, "Seleccioná archivos Excel", "", "Excel Files (*.xlsx)")
-        if archivos:
-            self.restablecer_progreso()
-        for archivo in archivos:
-            if archivo not in self.lista_archivos_rutas:
-                self.lista_archivos_rutas.append(archivo)
-                index = len(self.lista_archivos_rutas) - 1
-
-                def eliminar(idx=index):
-                    self.lista_archivos_rutas.pop(idx)
-                    self.refresh_lista_archivos()
-
-                widget = ArchivoWidget(archivo, eliminar)
-                self.lista_archivos.addWidget(widget)
+        nuevos = [a for a in archivos if a not in self.lista_archivos_rutas]
+        if nuevos:
+            self.lista_archivos_rutas.extend(nuevos)
+            self.refresh_lista_archivos()
 
     def restablecer_progreso(self):
         self.progress.reset()
@@ -195,6 +111,8 @@ class ProcesadorHorariosWidget(QWidget):
 
     def refresh_lista_archivos(self):
         self.restablecer_progreso()
+        cantidad = len(self.lista_archivos_rutas)
+        self.estado_archivos.setText(f"{cantidad} archivo(s) seleccionado(s)" if cantidad else "Ningún archivo seleccionado · Excel (.xlsx)")
         for i in reversed(range(self.lista_archivos.count())):
             widget = self.lista_archivos.itemAt(i).widget()
             if widget:
