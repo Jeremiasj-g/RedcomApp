@@ -3,6 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QLabel, QHBoxLayout, QVBoxLayout, QMainWindow, QPushButton, QStackedWidget, QWidget, QButtonGroup
 from app.ui.facturacion_widget import FacturacionWidget
+from app.ui.clientes_compradores_widget import ClientesCompradoresWidget
 from app.ui.procesador_horarios_widget import ProcesadorHorariosWidget
 from app.ui.theme import etiqueta
 from app.utils.assets import ruta_recurso
@@ -37,10 +38,12 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.horarios_widget = ProcesadorHorariosWidget()
         self.facturacion_widget = FacturacionWidget()
+        self.clientes_widget = ClientesCompradoresWidget()
         self.group = QButtonGroup(self)
         for i, (nombre, widget) in enumerate((
             ("Procesador de horarios", self.horarios_widget),
             ("Facturación y cubo", self.facturacion_widget),
+            ("Clientes compradores", self.clientes_widget),
         )):
             boton = QPushButton(nombre)
             boton.setProperty("role", "nav")
@@ -65,7 +68,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
     def closeEvent(self, event):
-        for widget in (self.horarios_widget, self.facturacion_widget):
+        for widget in (self.horarios_widget, self.facturacion_widget, self.clientes_widget):
             worker = getattr(widget, "worker", None)
             if worker is not None and not widget.isEnabled():
                 event.ignore()
