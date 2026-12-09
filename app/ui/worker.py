@@ -7,7 +7,7 @@ def estilo_progreso(color="#a0a0a0"):
         QProgressBar {{ border: 1px solid #AAB3C0; border-radius: 7px;
             background: #E5E8ED; color: #202631; text-align: center;
             min-height: 24px; font-weight: 600; }}
-        QProgressBar::chunk {{ background: {color}; border-radius: 5px; }}
+        QProgressBar::chunk {{ background: {color}; border-radius: 2px; width: 10px; margin: 1px; }}
     """
 
 class Worker(QThread):

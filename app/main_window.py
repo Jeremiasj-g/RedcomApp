@@ -1,7 +1,7 @@
 """Ventana principal y navegación."""
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QMainWindow, QPushButton, QStackedWidget, QWidget, QButtonGroup
+from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtWidgets import QLabel, QHBoxLayout, QVBoxLayout, QMainWindow, QPushButton, QStackedWidget, QWidget, QButtonGroup
 from app.ui.facturacion_widget import FacturacionWidget
 from app.ui.procesador_horarios_widget import ProcesadorHorariosWidget
 from app.ui.theme import etiqueta
@@ -25,7 +25,13 @@ class MainWindow(QMainWindow):
         nav = QVBoxLayout(sidebar)
         nav.setContentsMargins(16, 28, 16, 20)
         nav.setSpacing(8)
-        nav.addWidget(etiqueta("RedcomApp", "brand"))
+        logo = QLabel()
+        logo.setPixmap(QPixmap(ruta_recurso("LogoRedcom.ico")).scaled(32, 32, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        logo.setAccessibleName("Logo Redcom")
+        marca = QHBoxLayout()
+        marca.addWidget(logo)
+        marca.addWidget(etiqueta("RedcomApp", "brand"), 1)
+        nav.addLayout(marca)
         nav.addSpacing(24)
         nav.addWidget(etiqueta("HERRAMIENTAS", "muted"))
         self.stack = QStackedWidget()
