@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QCursor, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton,
-    QScrollArea, QTextEdit, QVBoxLayout, QWidget,
+    QScrollArea, QTextEdit, QVBoxLayout, QWidget, QSizePolicy,
 )
 
 from app.services.horarios import procesar_archivo_visitas
@@ -37,8 +37,11 @@ class ProcesadorHorariosWidget(QWidget):
         portada = QLabel()
         pixmap = QPixmap(ruta_portada)
         if not pixmap.isNull():
-            portada.setPixmap(pixmap.scaled(560, 92, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-            portada.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            portada.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            portada.setFixedHeight(150)
+            portada.setPixmap(pixmap)
+            portada.setScaledContents(True)
+            portada.setAlignment(Qt.AlignCenter)
             portada.setAccessibleName("Redcom, generando vínculos")
             layout.addWidget(portada)
         layout.addWidget(etiqueta("Archivos de visitas", "section"))
