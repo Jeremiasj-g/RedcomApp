@@ -51,7 +51,16 @@ def calcular_clientes(datos, marcas):
     if not candidatos:
         candidatos = [i for i,n in enumerate(encabezados) if n in {"descripcion articulo", "descripcion del articulo", "descripcion producto"}]
     if len(candidatos) != 1:
-        raise ValueError("No se pudo identificar la descripción del artículo.")
+        # Chess puede repetir el encabezado Descripcion para distintas entidades.
+        # Identificar la columna de artículos por el patrón de embalaje en sus valores.
+        muestra = datos[datos["Marca detectada"].isin(marcas)]
+        opciones = [i for i, n in enumerate(encabezados) if i in datos.columns and ("descripcion" in n or "articulo" in n or "producto" in n)]
+        puntajes = [(i, int(muestra[i].astype(str).str.contains(r"(?<!\d)\d+\s*[xX×]\s*\d", regex=True).sum())) for i in opciones]
+        puntajes.sort(key=lambda par: par[1], reverse=True)
+        if puntajes and puntajes[0][1] > 0 and (len(puntajes) == 1 or puntajes[0][1] > puntajes[1][1]):
+            candidatos = [puntajes[0][0]]
+        else:
+            raise ValueError("No se pudo identificar la descripción del artículo. Encabezados: " + ", ".join(f"{i+1}: {n}" for i,n in enumerate(encabezados) if n != "nan"))
     articulo = candidatos[0]
     acumulados = {}
     for indice, fila in datos[datos["Marca detectada"].isin(marcas)].iterrows():

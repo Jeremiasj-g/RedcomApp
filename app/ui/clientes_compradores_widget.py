@@ -121,8 +121,8 @@ class ClientesCompradoresWidget(QWidget):
             widget.deleteLater()
         self.tablas = []
         for suc in sucursales:
-            tabla = QTableWidget(len(marcas), 4)
-            tabla.setHorizontalHeaderLabels(["Marca", "Cuota (unidades)", "Compradores", "Calificados"])
+            tabla = QTableWidget(len(marcas), 5)
+            tabla.setHorizontalHeaderLabels(["Marca", "Cuota (unidades)", "Compradores", "Calificados", "Quitar"])
             tabla.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
             tabla.setEditTriggers(QTableWidget.NoEditTriggers)
             tabla.setAlternatingRowColors(True)
@@ -135,6 +135,13 @@ class ClientesCompradoresWidget(QWidget):
                 cuota.setAccessibleName("Cuota de " + marca)
                 cuota.valueChanged.connect(lambda valor, m=marca: self.cambiar_cuota(m, valor))
                 tabla.setCellWidget(i, 1, cuota)
+                quitar = QPushButton("×")
+                quitar.setProperty("role", "danger")
+                quitar.setAccessibleName("Quitar " + marca)
+                quitar.setToolTip("Quitar " + marca + " de todas las sucursales")
+                quitar.clicked.connect(lambda checked=False, m=marca: self.quitar_marca(m))
+                tabla.setCellWidget(i, 4, quitar)
+            tabla.resizeRowsToContents()
             self.tablas.append((suc, tabla, marcas))
             self.tabs.addTab(tabla, suc)
         if anterior in sucursales:
@@ -142,6 +149,12 @@ class ClientesCompradoresWidget(QWidget):
         self.refrescar_resultados()
         if self.acumulados is not None:
             self.estado.setText(f"{len(sucursales)} sucursales · {len(marcas)} marcas seleccionadas. Cuotas compartidas entre sucursales.")
+
+    def quitar_marca(self, marca):
+        for accion in self.menu.actions():
+            if accion.text() == marca:
+                accion.setChecked(False)
+                return
 
     def cambiar_cuota(self, marca, valor):
         self.cuotas[marca] = valor
