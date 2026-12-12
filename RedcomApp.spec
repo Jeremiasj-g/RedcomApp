@@ -35,6 +35,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
+    version=str(project_dir / "packaging" / "version_info.txt"),
     icon=str(assets_dir / "LogoRedcom.ico"),
 )
 
